@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>aadit@vesit ~ serial monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root,
+  html[data-theme="dark"]{
+    --bg: #0a0f0d;
+    --panel: #0e1512;
+    --text: #d7e4dc;
+    --muted: #5b746a;
+    --amber: #ffb454;
+    --signal: #63e6be;
+    --dim-signal: #2b6b5c;
+    --err: #ff6b6b;
+    --border: #1c2b25;
+    --sky1: rgba(99,230,190,0.05);
+    --sky2: rgba(255,180,84,0.04);
+    --sky-bg: #05070a;
+  }
+  html[data-theme="sunrise"]{
+    --bg: #1e1526;
+    --panel: #271a2f;
+    --text: #ffe9dd;
+    --muted: #9a7d92;
+    --amber: #ffb27a;
+    --signal: #ffd27a;
+    --dim-signal: #8a5a68;
+    --err: #ff6b6b;
+    --border: #3a2635;
+    --sky1: rgba(255,178,122,0.14);
+    --sky2: rgba(255,210,122,0.08);
+    --sky-bg: #140d1c;
+  }
+  html[data-theme="noon"]{
+    --bg: #f5f7f2;
+    --panel: #ffffff;
+    --text: #182420;
+    --muted: #63756c;
+    --amber: #c26a1d;
+    --signal: #0d8f6c;
+    --dim-signal: #bfe0d3;
+    --err: #d1453d;
+    --border: #dbe4dc;
+    --sky1: rgba(13,143,108,0.06);
+    --sky2: rgba(255,196,74,0.10);
+    --sky-bg: #e7edf5;
+  }
+  html[data-theme="sunset"]{
+    --bg: #1c0e0a;
+    --panel: #26130c;
+    --text: #ffe1c4;
+    --muted: #a15f45;
+    --amber: #ffb347;
+    --signal: #ff5e3a;
+    --dim-signal: #7a3a24;
+    --err: #ff8a6b;
+    --border: #3d2013;
+    --sky1: rgba(255,94,58,0.12);
+    --sky2: rgba(255,179,71,0.10);
+    --sky-bg: #170a08;
+  }
+  *{ box-sizing: border-box; }
+  html,body{
+    margin:0; padding:0; height:100%;
+    background: var(--sky-bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  body{
+    display:flex; align-items:center; justify-content:center;
+    min-height:100vh;
+    padding: 18px;
+    background-image:
+      radial-gradient(circle at 15% 10%, var(--sky1), transparent 40%),
+      radial-gradient(circle at 85% 90%, var(--sky2), transparent 40%);
+    transition: background-color 0.5s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  #binary-bg{
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 0;
+    opacity: 0.2;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+  .device{
+    width:100%;
+    max-width: 920px;
+    height: 640px;
+    max-height: 92vh;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.4), 0 30px 80px -20px rgba(0,0,0,0.7), 0 0 60px -10px var(--sky1);
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+    transition: background-color 0.5s ease, border-color 0.5s ease, box-shadow 0.5s ease;
+    position: relative;
+    z-index: 1;
+  }
+  .titlebar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 9px 14px;
+    background: color-mix(in srgb, var(--panel) 85%, black);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.03em;
+    transition: background-color 0.5s ease, border-color 0.5s ease, color 0.5s ease;
+  }
+  .titlebar .left{ display:flex; align-items:center; gap:10px; }
+  .led{
+    width:8px; height:8px; border-radius:50%;
+    background: var(--signal);
+    box-shadow: 0 0 6px 1px var(--signal);
+    animation: blink 2.6s ease-in-out infinite;
+    flex-shrink:0;
+  }
+  @keyframes blink{ 0%,100%{opacity:1;} 50%{opacity:0.35;} }
+  .baud{ color: var(--dim-signal); }
+  .titlebar .right{ display:flex; gap:14px; }
+  .titlebar .right span{ opacity:0.6; }
+
+  .screen{
+    flex:1;
+    overflow-y:auto;
+    padding: 18px 20px 10px;
+    font-size: 13.5px;
+    line-height: 1.65;
+    scrollbar-width: thin;
+    scrollbar-color: var(--dim-signal) transparent;
+    color: var(--text);
+    transition: color 0.5s ease;
+  }
+  .screen::-webkit-scrollbar{ width:8px; }
+  .screen::-webkit-scrollbar-thumb{ background: var(--dim-signal); border-radius: 4px; }
+
+  .boot-line{ color: var(--muted); white-space:pre; }
+  .boot-tag{ color: var(--signal); }
+  .boot-ok{ color: var(--signal); }
+
+  .banner{ color: var(--amber); white-space:pre; margin: 10px 0 14px; font-size:12px; line-height:1.3; }
+
+  .line{ white-space: pre-wrap; word-break: break-word; margin: 0 0 2px; }
+  .prompt-row{ display:flex; gap:8px; }
+  .prompt{ color: var(--signal); flex-shrink:0; white-space:pre; }
+  .cmd-echo{ color: var(--text); }
+
+  h3.out-head{
+    color: var(--amber);
+    margin: 14px 0 6px;
+    font-size: 13.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .out-head::before{ content: "// "; color: var(--dim-signal); }
+
+  ul.out-list{ margin: 4px 0 12px; padding-left: 18px; }
+  ul.out-list li{ margin-bottom: 6px; }
+  .field{ color: var(--muted); }
+  .accent{ color: var(--signal); }
+  .accent2{ color: var(--amber); }
+  a{ color: var(--signal); text-decoration: underline dotted; }
+  a:hover, a:focus-visible{ color: var(--amber); }
+
+  table.kv{ border-collapse: collapse; margin: 6px 0 14px; }
+  table.kv td{ padding: 2px 12px 2px 0; vertical-align: top; }
+  table.kv td.k{ color: var(--muted); white-space:nowrap; }
+
+  .error{ color: var(--err); }
+  .hint{ color: var(--muted); }
+
+  .input-row{
+    display:flex; align-items:center; gap:8px;
+    padding: 10px 20px 16px;
+    border-top: 1px solid var(--border);
+    transition: border-color 0.5s ease;
+  }
+  .input-row .prompt{ flex-shrink:0; }
+  .input-wrap{ flex:1; position:relative; display:flex; align-items:center; }
+  #cmdline{
+    flex:1;
+    background:transparent;
+    border:none;
+    outline:none;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13.5px;
+    caret-color: var(--signal);
+  }
+  #cmdline:focus-visible{ outline: 1px dashed var(--signal); outline-offset: 3px; }
+
+  @media (max-width: 560px){
+    .device{ height: 92vh; }
+    .titlebar .right span:not(:last-child){ display:none; }
+    .banner{ font-size: 9.5px; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .led{ animation: none; }
+    *{ transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="binary-bg" aria-hidden="true"></canvas>
+<div class="device">
+  <div class="titlebar">
+    <div class="left">
+      <span class="led"></span>
+      <span>/dev/ttyUSB0</span>
+      <span class="baud">115200 baud</span>
+    </div>
+    <div class="right">
+      <span id="clock">--:--:--</span>
+      <span id="theme-indicator">theme: dark</span>
+      <span>VESIT · E&amp;TC (IoT)</span>
+    </div>
+  </div>
+  <div class="screen" id="screen"></div>
+  <div class="input-row">
+    <span class="prompt">aadit@vesit:~$</span>
+    <div class="input-wrap">
+      <input id="cmdline" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Terminal command input" />
+    </div>
+  </div>
+</div>
+
+<script src="resume-data.js"></script>
+<script>
+const screen = document.getElementById('screen');
+const input = document.getElementById('cmdline');
+const clock = document.getElementById('clock');
+
+function tick(){
+  const d = new Date();
+  clock.textContent = d.toLocaleTimeString('en-GB');
+}
+setInterval(tick, 1000); tick();
+
+function append(html){
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  screen.appendChild(div);
+  screen.scrollTop = screen.scrollHeight;
+}
+
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ---------- Boot sequence ----------
+const bootLines = [
+  "Connecting to /dev/ttyUSB0 at 115200 baud...",
+  "[  0.041] ESP-ROM: aadit-portfolio-boot v2.7",
+  "[  0.089] Build: VESIT-IoT-2027",
+  "[  0.132] Loading partition table... OK",
+  "[  0.301] Mounting /education ... OK",
+  "[  0.412] Mounting /experience ... OK",
+  "[  0.487] Mounting /projects   ... OK",
+  "[  0.553] Loading skills.bin   ... OK",
+  "[  0.690] Establishing LoRa uplink ... OK (RSSI -47 dBm, SF7)",
+  "[  0.777] Handshake with recruiter.exe ... OK",
+  "[  0.812] Boot complete.",
+];
+
+const banner =
+`┌──────────────────────────────────────────────┐
+│   AADIT GIRISH PRADHAN                        │
+│   E&amp;TC Engineering (IoT) · VESIT, Mumbai      │
+└──────────────────────────────────────────────┘`;
+
+function boot(){
+  let i = 0;
+  const delay = () => 90 + Math.random()*90;
+  function step(){
+    if(i < bootLines.length){
+      append(`<div class="boot-line">${esc(bootLines[i])}</div>`);
+      i++;
+      setTimeout(step, delay());
+    } else {
+      if(typeof data === 'undefined'){
+        append(`<div class="line error">error: resume-data.js failed to load — resume content is unavailable.</div>`);
+        append(`<div class="line hint">Make sure "resume-data.js" is saved in the exact same folder as this HTML file, then refresh the page.</div>`);
+        append(`<div class="line">&nbsp;</div>`);
+        input.focus();
+        return;
+      }
+      append(`<pre class="banner">${banner}</pre>`);
+      append(`<div class="line hint">Type <span class="accent">help</span> to see available commands. Try <span class="accent">neofetch</span> or <span class="accent">theme sunrise</span>.</div>`);
+      append(`<div class="line">&nbsp;</div>`);
+      input.focus();
+    }
+  }
+  step();
+}
+
+// ---------- Data now lives in resume-data.js (loaded above in <head>/<body>) ----------
+
+// ---------- Commands ----------
+function cmd_help(){
+  return `
+  <h3 class="out-head">available commands</h3>
+  <table class="kv">
+    <tr><td class="k">about</td><td>who is aadit</td></tr>
+    <tr><td class="k">education</td><td>degree &amp; institute</td></tr>
+    <tr><td class="k">skills</td><td>languages, hardware, tools</td></tr>
+    <tr><td class="k">experience</td><td>work / industrial training</td></tr>
+    <tr><td class="k">projects</td><td>list of shipped projects</td></tr>
+    <tr><td class="k">certifications</td><td>courses &amp; certs</td></tr>
+    <tr><td class="k">contact</td><td>reach out</td></tr>
+    <tr><td class="k">neofetch</td><td>system-style summary</td></tr>
+    <tr><td class="k">resume</td><td>how to get the full PDF</td></tr>
+    <tr><td class="k">theme [name]</td><td>dark / sunrise / noon / sunset</td></tr>
+    <tr><td class="k">clear</td><td>clear the screen</td></tr>
+  </table>`;
+}
+
+function cmd_about(){
+  return `
+  <h3 class="out-head">about</h3>
+  <div class="line">${esc(data.summary)}</div>`;
+}
+
+function cmd_whoami(){
+  return `<div class="line accent">${esc(data.name)}</div>`;
+}
+
+function cmd_education(){
+  const e = data.education;
+  return `
+  <h3 class="out-head">education</h3>
+  <table class="kv">
+    <tr><td class="k">institute</td><td>${esc(e.school)}</td></tr>
+    <tr><td class="k">degree</td><td>${esc(e.degree)}</td></tr>
+    <tr><td class="k">duration</td><td>${esc(e.dates)}</td></tr>
+    <tr><td class="k">location</td><td>${esc(e.place)}</td></tr>
+  </table>`;
+}
+
+function cmd_skills(){
+  let out = `<h3 class="out-head">skills</h3>`;
+  for(const [k,v] of Object.entries(data.skills)){
+    out += `<div class="line"><span class="field">${esc(k)}:</span> <span class="accent2">${v.map(esc).join(', ')}</span></div>`;
+  }
+  return out;
+}
+
+function cmd_experience(){
+  let out = `<h3 class="out-head">experience</h3>`;
+  data.experience.forEach(job => {
+    out += `<div class="line"><span class="accent">${esc(job.org)}</span> — ${esc(job.role)} <span class="field">(${esc(job.dates)})</span></div>`;
+    out += `<ul class="out-list">${job.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`;
+  });
+  return out;
+}
+
+function cmd_projects(args){
+  let out = `<h3 class="out-head">projects</h3>`;
+  data.projects.forEach(p => {
+    out += `<div class="line"><span class="accent">${esc(p.name)}</span> <span class="field">| ${esc(p.tags)} — ${esc(p.year)}</span></div>`;
+    out += `<ul class="out-list">${p.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`;
+  });
+  return out;
+}
+
+function cmd_certifications(){
+  return `
+  <h3 class="out-head">certifications</h3>
+  <ul class="out-list">${data.certifications.map(c => `<li>${esc(c)}</li>`).join('')}</ul>`;
+}
+
+function cmd_contact(){
+  return `
+  <h3 class="out-head">contact</h3>
+  <table class="kv">
+    <tr><td class="k">email</td><td><a href="mailto:${data.email}">${esc(data.email)}</a></td></tr>
+    <tr><td class="k">phone</td><td>${esc(data.phone)}</td></tr>
+    <tr><td class="k">location</td><td>${esc(data.location)}</td></tr>
+    <tr><td class="k">linkedin</td><td><a href="${data.linkedin}" target="_blank" rel="noopener">${esc(data.linkedin)}</a></td></tr>
+    <tr><td class="k">github</td><td><a href="${data.github}" target="_blank" rel="noopener">${esc(data.github)}</a></td></tr>
+  </table>`;
+}
+
+function cmd_resume(){
+  return `<div class="line hint">This terminal is built from Aadit's resume. For the original PDF, reach out via <span class="accent">contact</span>.</div>`;
+}
+
+function cmd_neofetch(){
+  const art =
+`      .--.
+     |o_o |
+     |:_/ |     ESP32 :: STM32 :: FPGA
+    //   \\ \\
+   (|     | )
+  /'\\_   _/\`\\
+  \\___)=(___/`;
+  return `
+  <div style="display:flex; gap:24px; flex-wrap:wrap;">
+    <pre class="banner" style="color:var(--signal); margin:0;">${art}</pre>
+    <table class="kv" style="margin:0;">
+      <tr><td class="k">user</td><td><span class="accent">aadit</span>@vesit</td></tr>
+      <tr><td class="k">os</td><td>VESIT-IoT-2027</td></tr>
+      <tr><td class="k">uptime</td><td>since 07/2023 (3rd year)</td></tr>
+      <tr><td class="k">shell</td><td>C / Python / Verilog / MATLAB</td></tr>
+      <tr><td class="k">cpu</td><td>ESP32, STM32, FPGA (Spartan-7)</td></tr>
+      <tr><td class="k">wm</td><td>Vivado, Simulink, KiCad/EasyEDA, Fusion360</td></tr>
+      <tr><td class="k">de</td><td>Linux</td></tr>
+      <tr><td class="k">location</td><td>${esc(data.location)}</td></tr>
+      <tr><td class="k">packages</td><td>4 shipped embedded projects</td></tr>
+    </table>
+  </div>`;
+}
+
+function cmd_clear(){
+  screen.innerHTML = '';
+  return null;
+}
+
+const themeNames = ["dark", "sunrise", "noon", "sunset"];
+const themeIndicator = document.getElementById('theme-indicator');
+let currentTheme = "dark";
+
+function applyTheme(name, silent){
+  document.documentElement.setAttribute('data-theme', name);
+  currentTheme = name;
+  themeIndicator.textContent = "theme: " + name;
+  if(!silent){
+    return `<div class="line">theme set to <span class="accent">${esc(name)}</span>.</div>`;
+  }
+  return null;
+}
+
+function cmd_theme(args){
+  const requested = (args && args[0] || '').toLowerCase();
+  if(!requested){
+    return `
+    <h3 class="out-head">theme</h3>
+    <div class="line">current: <span class="accent">${esc(currentTheme)}</span></div>
+    <div class="line hint">available: ${themeNames.map(t => t===currentTheme ? `<span class="accent2">${t}</span>` : t).join(', ')}</div>
+    <div class="line hint">usage: theme &lt;name&gt;</div>`;
+  }
+  if(themeNames.includes(requested)){
+    return applyTheme(requested);
+  }
+  return `<div class="line error">unknown theme: ${esc(requested)}</div><div class="line hint">available: ${themeNames.join(', ')}</div>`;
+}
+
+function autoTheme(){
+  const hour = new Date().getHours();
+  let name;
+  if(hour >= 5 && hour < 8) name = "sunrise";
+  else if(hour >= 8 && hour < 17) name = "noon";
+  else if(hour >= 17 && hour < 20) name = "sunset";
+  else name = "dark";
+  applyTheme(name, true);
+}
+autoTheme();
+
+const commands = {
+  help: cmd_help, "?": cmd_help,
+  about: cmd_about,
+  whoami: cmd_whoami,
+  education: cmd_education,
+  skills: cmd_skills, stack: cmd_skills,
+  experience: cmd_experience, work: cmd_experience,
+  projects: cmd_projects,
+  certifications: cmd_certifications, certs: cmd_certifications,
+  contact: cmd_contact,
+  resume: cmd_resume,
+  neofetch: cmd_neofetch,
+  clear: cmd_clear,
+  theme: cmd_theme,
+  dark: () => applyTheme("dark"),
+  sunrise: () => applyTheme("sunrise"),
+  noon: () => applyTheme("noon"),
+  sunset: () => applyTheme("sunset"),
+};
+
+const historyList = [];
+let historyIdx = -1;
+
+function runCommand(raw){
+  const trimmed = raw.trim();
+  append(`<div class="prompt-row"><span class="prompt">aadit@vesit:~$</span><span class="cmd-echo line">${esc(raw)}</span></div>`);
+  if(trimmed === ''){ return; }
+  historyList.push(raw);
+  historyIdx = historyList.length;
+
+  const [name, ...args] = trimmed.split(/\s+/);
+  const fn = commands[name.toLowerCase()];
+  if(fn){
+    try{
+      const result = fn(args);
+      if(result !== null && result !== undefined){
+        append(result);
+      }
+    } catch(err){
+      append(`<div class="line error">error running "${esc(name)}": ${esc(err.message)}</div><div class="line hint">If this mentions "data", resume-data.js did not load — check it's in the same folder as this file.</div>`);
+    }
+  } else {
+    append(`<div class="line error">command not found: ${esc(name)}</div><div class="line hint">Type 'help' for a list of commands.</div>`);
+  }
+}
+
+input.addEventListener('keydown', (e) => {
+  if(e.key === 'Enter'){
+    const val = input.value;
+    input.value = '';
+    runCommand(val);
+  } else if(e.key === 'ArrowUp'){
+    if(historyIdx > 0){ historyIdx--; input.value = historyList[historyIdx] || ''; }
+    e.preventDefault();
+  } else if(e.key === 'ArrowDown'){
+    if(historyIdx < historyList.length){
+      historyIdx++;
+      input.value = historyList[historyIdx] || '';
+    }
+    e.preventDefault();
+  } else if(e.key === 'Tab'){
+    e.preventDefault();
+    const partial = input.value.trim().toLowerCase();
+    if(partial){
+      const match = Object.keys(commands).find(c => c.startsWith(partial));
+      if(match){ input.value = match; }
+    }
+  }
+});
+
+document.addEventListener('click', () => input.focus());
+
+// ---------- Binary rain background ----------
+(function(){
+  const canvas = document.getElementById('binary-bg');
+  const ctx = canvas.getContext('2d');
+  const fontSize = 15;
+  let cols = [];
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function currentSignalColor(){
+    return getComputedStyle(document.documentElement).getPropertyValue('--signal').trim() || '#63e6be';
+  }
+
+  function resize(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const numCols = Math.ceil(canvas.width / fontSize);
+    cols = new Array(numCols).fill(0).map(() => Math.floor(Math.random() * (canvas.height / fontSize)));
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function frame(){
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const color = currentSignalColor();
+    ctx.font = fontSize + 'px "JetBrains Mono", monospace';
+
+    for(let i = 0; i < cols.length; i++){
+      const x = i * fontSize;
+      const y = cols[i] * fontSize;
+
+      // short fading tail above the lead character
+      for(let t = 0; t < 6; t++){
+        const ty = y - t * fontSize;
+        if(ty < 0) continue;
+        ctx.globalAlpha = t === 0 ? 1 : Math.max(0, 0.55 - t * 0.09);
+        ctx.fillStyle = color;
+        ctx.fillText(Math.random() > 0.5 ? '1' : '0', x, ty);
+      }
+
+      if(y > canvas.height && Math.random() > 0.975){
+        cols[i] = 0;
+      } else {
+        cols[i]++;
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  if(reduceMotion){
+    frame(); // single static frame, no loop
+  } else {
+    setInterval(frame, 60);
+  }
+})();
+
+boot();
+</script>
+</body>
+</html>
